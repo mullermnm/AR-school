@@ -143,9 +143,9 @@ window.ARApp.playSoundForCurrentModel = function() {
   this.currentlyPlayingAudio = new Audio(soundSrc);
   this.currentlyPlayingAudio.playbackRate = 1;
   this.currentlyPlayingAudio.play();
-  soundButtonImg.src = "icons/pause.png";
+  soundButtonImg.src = "icons/pause.svg";
   this.currentlyPlayingAudio.onended = () => {
-    soundButtonImg.src = "icons/play.png";
+    soundButtonImg.src = "icons/play.svg";
   };
 };
 
@@ -155,14 +155,14 @@ window.ARApp.toggleAudio = function (shouldPlay) {
 
   if(this.currentlyPlayingAudio!= null && !this.currentlyPlayingAudio.paused && !shouldPlay){
     this.currentlyPlayingAudio.pause();
-    soundButtonImg.src = "icons/play.png";
+    soundButtonImg.src = "icons/play.svg";
   }else if(this.currentlyPlayingAudio!= null && this.currentlyPlayingAudio.paused && shouldPlay){
     this.currentlyPlayingAudio = new Audio(soundSrc);
     this.currentlyPlayingAudio.playbackRate = 1;
     this.currentlyPlayingAudio.play();
-    soundButtonImg.src = "icons/pause.png";
+    soundButtonImg.src = "icons/pause.svg";
     this.currentlyPlayingAudio.onended = () => {
-      soundButtonImg.src = "icons/play.png";
+      soundButtonImg.src = "icons/play.svg";
     }
   }
 }
