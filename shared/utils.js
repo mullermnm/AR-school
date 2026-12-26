@@ -215,19 +215,17 @@ window.ARApp.initUI = function() {
     button.style.margin = "5px";
     button.classList.add('round-button');
     button.innerHTML = `<img src="../thumbnails/${buttonImageName}.png" alt="Model ${index+1}"">`;
-    // console.log(`Image path: ../thumbnails/${buttonImageName}.png`);
-    button.onclick = () => {
-      if(this.models[index] == undefined || this.models[index] == null) {
-        this.loadModel(index).then(() => {
-          this.showModelFromMemory(index,this.reticle.position,this.rootScene);
-          this.playSoundForCurrentModel();
-        });
-      }else{
-        this.showModelFromMemory(index,this.reticle.position,this.rootScene);
-        this.playSoundForCurrentModel();
+    button.onclick = async () => {
+      // A cached selection also supersedes any models still loading.
+      const selection = Symbol();
+      this.latestSelection = selection;
+      if (!this.models[index]) {
+        await this.loadModel(index);
+        if (selection !== this.latestSelection) return;
       }
-    }; // Update to call with correct parameters
-    // button.disabled = true; // Initially disabled
+      this.showModelFromMemory(index, this.reticle.position, this.rootScene);
+      this.playSoundForCurrentModel();
+    };
     carousel.appendChild(button);
   });
   
