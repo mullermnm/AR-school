@@ -1,12 +1,3 @@
-(async function() {
-  const isArSessionSupported = navigator.xr && navigator.xr.isSessionSupported && await navigator.xr.isSessionSupported("immersive-ar");
-  if (isArSessionSupported) {
-    document.getElementById("enter-ar").addEventListener("click", window.app.activateXR)
-  } else {
-    onNoXRDevice();
-  }
-})();
-
 /**
  * Container class to manage connecting to the WebXR Device API
  * and handle rendering on every frame.
@@ -23,11 +14,23 @@ class App {
         domOverlay: { root: document.body }
       });
 
+      this.xrSession.addEventListener('end', () => {
+        ARApp.latestSelection = null;
+        ARApp.currentlyPlayingAudio?.pause();
+        this.hitTestSource = null;
+        this.renderer?.dispose();
+        this.canvas?.remove();
+        this.stabilized = false;
+        document.getElementById('uiContainer').style.display = '';
+        document.body.classList.remove('ar', 'stabilized');
+        this.xrSession = null;
+        document.getElementById('enter-ar').focus();
+      }, {once:true});
       this.createXRCanvas();
 
       await this.onSessionStarted();
     } catch(e) {
-      console.log(e);
+      await this.xrSession?.end();
       onNoXRDevice();
     }
   }
@@ -61,20 +64,13 @@ class App {
     // Start a rendering loop using this.onXRFrame.
     this.xrSession.requestAnimationFrame(this.onXRFrame);
 
-    // this.xrSession.addEventListener("select", this.onSelect);
-  }
-
-  // Place model on scene when screen is tapped
-  onSelect = () => {
-
-    // ARApp.showModelFromMemory(1+window.ARApp.currentlyShownModelIndex, this.reticle.position, this.scene);
-
   }
 
   onXRFrame = (time, frame) => {
+    if (frame.session !== this.xrSession) return;
     this.xrSession.requestAnimationFrame(this.onXRFrame);
-    
-    // Update model animations 
+
+    // Update model animations
     this.updateSceneAnimation();
 
     // Bind the graphics framebuffer to the baseLayer's framebuffer.
@@ -96,7 +92,8 @@ class App {
 
       const hitTestResults = frame.getHitTestResults(this.hitTestSource);
 
-      if (!this.stabilized && hitTestResults.length > 0) {
+      const firstHit = !this.stabilized && hitTestResults.length > 0;
+      if (firstHit) {
         this.stabilized = true;
         document.body.classList.add('stabilized');
         const uiContainer = document.getElementById('uiContainer');
@@ -109,6 +106,7 @@ class App {
         this.reticle.visible = true;
         this.reticle.position.set(hitPose.transform.position.x, hitPose.transform.position.y, hitPose.transform.position.z)
         this.reticle.updateMatrixWorld(true);
+        if (firstHit) document.getElementById("modelCarousel").children[ARApp.initialLesson].click();
       }
 
       // Render the scene with THREE.WebGLRenderer.
@@ -148,8 +146,15 @@ class App {
     this.camera.matrixAutoUpdate = false;
     this.clock = new THREE.Clock();
 
-    ARApp.init();
+    if (!ARApp.initialized) {
+      ARApp.init();
+      ARApp.initialized = true;
+    }
   }
 };
 
 window.app = new App();
+
+navigator.xr?.isSessionSupported?.('immersive-ar').then(supported => {
+  window.app.supported = supported;
+}).catch(() => { window.app.supported = false; });

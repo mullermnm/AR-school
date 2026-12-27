@@ -1,20 +1,14 @@
-# AR School · Astronomy in augmented reality
+# AR School
 
-Point a phone at a table, choose Saturn and bring its rings closer with a pinch. Switch to the Moon and the narration follows the new lesson. AR School pairs 14 animated astronomy models with audio in a mobile browser using WebXR and three.js.
+Explore 14 narrated astronomy lessons in the browser. Rotate a planet on screen or place it in the room with WebXR.
 
-[Run the demo](#run-the-demo) · [Lesson switching](#keeping-the-picture-and-narration-together) · [Run the tests](#run-the-tests) · [Read the study](https://github.com/mullermnm/interactive-software-studies/blob/main/ARSchool.md)
+[Run locally](#run-locally) · [Explore in AR](#explore-in-ar) · [Lesson design](#lesson-design) · [Research and tests](#research-and-tests)
 
-<p>
-  <img src="Screenshot_20241030-221913_Chrome.jpg" width="27%" alt="Saturn and its rings above a desk with the lesson selector below">
-  <img src="Screenshot_20241031-215416_Chrome.jpg" width="27%" alt="A close view of the Moon with zoom and audio controls">
-  <img src="Screenshot_20241031-215444_Chrome.jpg" width="27%" alt="Mars selected in the mobile astronomy carousel">
-</p>
+![AR School showing a rotatable Saturn model, narration player and astronomy lesson selector](docs/saturn.png)
 
-*Original device captures from the astronomy prototype.*
+## Run locally
 
-## Run the demo
-
-The site is static. Serve the repository root on a trusted HTTPS origin so the browser can request an immersive AR session. A phone with a WebXR-capable browser, camera permission, hit testing and DOM overlays is required for the full experience.
+The site uses three.js and ships its models, thumbnails and narration with the source. There is no build step.
 
 ```sh
 git clone https://github.com/mullermnm/AR-school.git
@@ -22,46 +16,63 @@ cd AR-school
 python -m http.server 8080 --bind 127.0.0.1
 ```
 
-Open [localhost](http://localhost:8080) on the same device to inspect the page. A desktop without immersive AR support shows the fallback. To test on a phone, use an HTTPS deployment at the site root or forward the local port to the phone's localhost over USB. Plain HTTP on a LAN address generally fails the secure-context requirement.
+Open [localhost:8080](http://localhost:8080). Select a lesson, then drag the model or focus it and use the arrow keys. **Reset view** restores its starting angle. **Play narration** starts the recording. Use the slider to replay a section.
 
-Choose **Start Augmented Reality** and move the camera slowly over a well-lit, textured surface. When the selector appears, tap a thumbnail. Use the zoom controls or pinch to change the model’s size. Use play and pause to control narration. If sound is blocked, tap the audio control after the model appears.
+The viewer loads a model when you select it. A thumbnail stays visible while the file loads and remains available if WebGL fails.
 
-## Keeping the picture and narration together
+## Explore in AR
 
-Imagine choosing Earth and then Jupiter before Earth has loaded. Earth may finish last and replace Jupiter. Even when Jupiter wins the race, Earth’s audio can still start after the second tap.
+Open the site on a phone with immersive WebXR, hit testing and DOM overlays. Use a trusted HTTPS origin or forward the local server to the phone’s localhost over USB.
 
-The [lesson selector](shared/utils.js) gives each tap a unique token, including taps on cached models. When a download finishes, only the current token can change the scene and start audio. Older downloads can populate the cache without taking over the lesson.
+Choose **View in AR**, allow camera access and point at a well-lit surface. The selected lesson appears after the first surface detection. Pinch or use the zoom buttons to change its size. Switch lessons from the carousel or choose **Exit AR** to return to the browser viewer.
 
-| Behavior across 728 simulated switches per revision | [Earlier selector](https://github.com/mullermnm/AR-school/tree/c32201757486d5d96eddcfe98ac9f3f3a8a1fdf6) | [Revised selector](https://github.com/mullermnm/AR-school/tree/335943c8df7b43a3860e69bd8500398e1dba8712) |
+<details>
+<summary><strong>Original mobile AR captures</strong></summary>
+
+<p>
+  <img src="Screenshot_20241030-221913_Chrome.jpg" width="30%" alt="Saturn above a desk">
+  <img src="Screenshot_20241031-215416_Chrome.jpg" width="30%" alt="The Moon with zoom controls">
+  <img src="Screenshot_20241031-215444_Chrome.jpg" width="30%" alt="Mars in the mobile carousel">
+</p>
+
+These captures show the earlier prototype. The image at the top shows the current browser viewer.
+
+</details>
+
+## Lesson design
+
+| Source | Responsibility |
+| --- | --- |
+| [atlas.js](atlas.js) | Lesson prompts, model framing, rotation, keyboard controls and audio playback |
+| [app.js](app.js) | Immersive session, surface detection and frame rendering |
+| [shared/utils.js](shared/utils.js) | Model and audio manifest, AR selection, animation and zoom |
+| [index.html](index.html) and [shared/app.css](shared/app.css) | Responsive viewer and in-session controls |
+
+To add a lesson, give the model, starting width in metres and narration the same index in `glbFilePaths`, `widths` and `sounds`. Add the matching ID and prompt in `atlas.js`. The thumbnail follows the model path. For example, `assets/miniProject/earth.glb` maps to `thumbnails/assets/miniProject/earth.png`.
+
+## Research and tests
+
+A student selects Earth and immediately switches to Jupiter. Earth finishes loading late. Even if the final picture shows Jupiter, the student may already have heard the wrong narration.
+
+The selector assigns each choice a unique token. A completed download can update the scene and start narration only if its token is still current. Choosing a cached lesson also invalidates older requests.
+
+| Recorded event · 728 simulated switches per revision | [Earlier version](https://github.com/mullermnm/AR-school/tree/c32201757486d5d96eddcfe98ac9f3f3a8a1fdf6) | [Revised version](https://github.com/mullermnm/AR-school/tree/335943c8df7b43a3860e69bd8500398e1dba8712) |
 | --- | ---: | ---: |
 | Wrong model at the end | 364 | 0 |
 | Obsolete narration requested | 546 | 0 |
 
-The harness tries 182 ordered lesson pairs under four loading schedules. It records model changes and playback requests. These figures describe code behavior under controlled timing. Actual sound playback, tracking quality and student learning require separate evaluation.
-
-## Run the tests
-
-Use Node.js 22 or 24 from the repository root. No npm install or AR device is needed for these checks.
+Run the current [selection tests](tests/lesson-switching.test.cjs) with Node.js 22 or 24.
 
 ```sh
 node --test tests/lesson-switching.test.cjs
 ```
 
-The [tests](tests/lesson-switching.test.cjs) cover both load orders, a cached second choice and returning to a pending lesson. The [full experiment](https://github.com/mullermnm/interactive-software-studies/blob/main/astronomy.cjs) compares two pinned revisions. See the [reproduction instructions](https://github.com/mullermnm/interactive-software-studies#reproduce-the-checks) and [event counts](https://github.com/mullermnm/interactive-software-studies/blob/main/astronomy.csv).
+The [published experiment](https://github.com/mullermnm/interactive-software-studies/blob/main/ARSchool.md) used 182 ordered lesson pairs and four loading schedules on two pinned revisions. It recorded calls to display models and play audio. It did not measure device tracking, audible playback or learning outcomes.
 
-## Adapt a lesson
+## Credits
 
-| File | Responsibility |
-| --- | --- |
-| [index.html](index.html) | Session entry, overlay, playback and zoom controls |
-| [app.js](app.js) | WebXR session, surface detection and rendering |
-| [shared/utils.js](shared/utils.js) | Model paths, initial scales, narration, selection and animation |
-| [shared/app.css](shared/app.css) | Mobile overlay and fallback layout |
+AR School began as group coursework at Mekelle University. Mulugeta Gebrekirstos Berhe documented the later selector experiment in [Testing interactive software under changing conditions](https://doi.org/10.5281/zenodo.25666293).
 
-Keep the model, scale and narration at the same index in `glbFilePaths`, `glbModelsScales` and `sounds`. A model at `assets/miniProject/earth.glb` uses `thumbnails/assets/miniProject/earth.png`. The player expects an animation clip. Check the model’s first clip and scale, then switch quickly between a new lesson and one already loaded.
+[MIT license](LICENSE) · [three.js](https://threejs.org/) · [WebXR](https://www.w3.org/TR/webxr/) · [Google WebXR sample notice](shared/app.css)
 
-## Research and credit
-
-AR School began as group coursework at Mekelle University. The later [lesson-switching study](https://github.com/mullermnm/interactive-software-studies/blob/main/ARSchool.md) is part of Mulugeta Gebrekirstos Berhe’s *Testing interactive software under changing conditions* (2026), [version 1.0 on Zenodo](https://doi.org/10.5281/zenodo.25666293).
-
-The project uses [three.js](https://threejs.org/) and [WebXR](https://www.w3.org/TR/webxr/). Early implementation patterns draw on Google’s WebXR samples. The Apache 2.0 notice remains in [shared/app.css](shared/app.css). The [MIT license](LICENSE) covers the project code. Verify the original licenses for models, textures, thumbnails and audio before redistribution.
+Models, textures, audio and thumbnails retain their original licensing terms. Check those terms before redistributing the assets.

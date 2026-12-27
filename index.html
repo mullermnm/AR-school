@@ -1,59 +1,79 @@
 <!doctype html>
-<html>
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Building an augmented reality application with the WebXR Device API</title>
-    <link rel="stylesheet" href="./shared/material-components-web.min.css">
-    <script src="./shared/material-components-web.min.js"></script>
-
-    <!-- three.js -->
-    <script src="./shared/three.js"></script>
-    <script src="./shared/GLTFLoader.js"></script>
-    <script src="./shared/DRACOLoader.js"></script>
-
-    <link rel="stylesheet" type="text/css" href="./shared/app.css" />
-    <script src="./shared/utils.js"></script>
-  </head>
-  <body>
-    <div id="enter-ar-info" class="mdc-card demo-card">
-      <!-- Starting an immersive WebXR session requires user interaction. Start the WebXR experience with a simple button. -->
-      <a id="enter-ar" class="mdc-button mdc-button--raised mdc-button--accent">
-        Start Augmented Reality
-      </a>
-    </div>
-    <div id="uiContainer">
-      <div id="modelDescriptions" style="display:none;">
-        <!-- Model descriptions will be dynamically inserted here -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>AR School — Astronomy</title>
+  <meta name="description" content="Explore 14 narrated astronomy lessons. Rotate models in your browser or place them on a surface using WebXR.">
+  <link rel="stylesheet" href="shared/app.css">
+  <script defer src="shared/three.js"></script>
+  <script defer src="shared/GLTFLoader.js"></script>
+  <script defer src="shared/DRACOLoader.js"></script>
+  <script defer src="shared/utils.js"></script>
+  <script defer src="app.js"></script>
+  <script defer src="atlas.js"></script>
+</head>
+<body>
+  <main id="atlas">
+    <header>
+      <div class="wordmark">
+        <svg viewBox="0 0 48 48" width="40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="24" cy="24" r="14"/><ellipse cx="24" cy="24" rx="24" ry="6" transform="rotate(-32 24 24)"/>
+          <path d="M36 6h8m-4-4v8"/>
+        </svg>AR School
       </div>
-      <div id="zoomControls">
-        <button id="zoomIn" class="round-button" type="button" aria-label="Zoom in">
-            <img src="icons/zoomin.svg" alt="">
-        </button>
-        <button id="zoomOut" class="round-button" type="button" aria-label="Zoom out">
-            <img src="icons/zoomout.svg" alt="">
-        </button>
-    </div>
-    
-      <button id="playSound" class="round-button" type="button" aria-label="Play or pause narration">
-        <img id="soundIcon" src="icons/play.svg" alt="">
+      <span class="subject">Astronomy</span>
+      <button id="enter-ar" class="outline" aria-haspopup="dialog">
+        <svg width="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M3 7l9-5 9 5v10l-9 5-9-5Zm0 0 9 5 9-5m-9 5v10"/></svg>
+        <span>View in AR</span>
       </button>
-      
-      <div id="carouselContainer">
-        <div id="modelCarousel">
-          <!-- Thumbnails will be dynamically inserted here -->
+    </header>
+    <section class="lesson" aria-labelledby="title">
+      <article>
+        <div class="index"><span id="position"></span><span id="kind"></span></div>
+        <h1 id="title" aria-live="polite"></h1>
+        <p id="description"></p>
+        <div class="player">
+          <button id="listen"><span class="play" aria-hidden="true"></span><span id="listenText">Play narration</span></button>
+          <input id="seek" type="range" min="0" max="100" value="0" aria-label="Narration position" disabled>
+          <time id="duration">0:00</time>
+        </div>
+        <span id="audioNote" role="status"></span>
+      </article>
+      <div class="viewer">
+        <div id="scene" tabindex="0" role="group" aria-label="Rotate model with the arrow keys">
+          <img id="fallback" alt="">
+        </div>
+        <div class="viewer-tools">
+          <button id="reset" aria-label="Reset view" title="Reset view">↺</button>
+          <span id="hint" role="status">Loading model…</span>
         </div>
       </div>
+    </section>
+    <section class="library" aria-label="Astronomy lessons">
+      <div class="rail"><h2>Explore lessons</h2><span id="count"></span>
+        <button id="prev" aria-label="Previous lesson">←</button>
+        <button id="next" aria-label="Next lesson">→</button>
+      </div>
+      <div id="lessons"></div>
+    </section>
+    <dialog id="guide">
+      <h2>See it in your room</h2>
+      <p>Open this site over HTTPS on a phone with immersive WebXR, surface detection and overlay support. Allow camera access, then point at a well-lit table.</p>
+      <p id="reason"></p>
+      <form method="dialog"><button class="outline">Back to the lesson</button></form>
+    </dialog>
+  </main>
+  <aside id="stabilization">Move your phone slowly over a well-lit surface.</aside>
+  <button id="exit" class="outline">Exit AR</button>
+  <section id="uiContainer" aria-label="Augmented reality controls">
+    <div id="zoomControls">
+      <button id="zoomIn" aria-label="Zoom in">+</button>
+      <button id="zoomOut" aria-label="Zoom out">−</button>
+      <button id="playSound" aria-label="Play or pause narration"><img id="soundIcon" src="icons/play.svg" alt=""></button>
     </div>
-
-    <div id="unsupported-info" class="mdc-card demo-card">
-      <h2>Unsupported Browser</h2>
-      <p>
-        Your browser does not support AR features with WebXR.
-      </p>
-    </div>
-    
-    <script src="app.js"></script>
-    <div id="stabilization"></div>
-  </body>
+    <span id="arStatus" role="status"></span>
+    <div id="modelCarousel"></div>
+  </section>
+</body>
 </html>

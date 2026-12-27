@@ -1,7 +1,4 @@
 window.ARApp = {
-  minScale: 0.0001,  // minimum zoom scale
-  maxScale: 3000.0,  // maximum zoom scale
-  scaleStep: 0.1, // how much to scale per zoom action
   gltfLoader: new THREE.GLTFLoader(),
   glbFilePaths: [
     "assets/miniProject/solar_system.glb",
@@ -18,50 +15,19 @@ window.ARApp = {
     "assets/miniProject/plenet_mars.glb",
     "assets/miniProject/planet_uranus.glb",
     "assets/miniProject/saturn_planet.glb",
-    ],
-
-  glbModelsScales: [
-    0.9,
-    0.001,
-    0.1,
-    0.095,
-    0.3,
-    0.01,
-    1,
-    0.9,
-    0.1,
-    0.15,
-    2,
-    0.005,
-    0.5,
-    0.08,
-    0.005,
-    0.25,
-    0.2,
-    0.5,
-    0.15,
-    1.5,
-    0.25,
-    0.00000025,
-    0.00015,
-    75,
-    3.00,
-    0.15
   ],
-  models: new Array(26),
-  mixers: new Array(26),
+
+  // Starting widths in metres. Imported assets use different coordinate systems.
+  widths: [.58, .46, .48, .54, .45, .32, .3, .34, .46, .3, .34, .3, .42, .5],
+  models: [],
+  mixers: [],
   currentlyShownModel: null,
   currentlyShownModelMixer: null,
   currentlyShownModelIndex: 0,
   reticle: null,
   rootScene: null,
   currentlyPlayingAudio: null,
-  descriptions: [
-    "Ant description...",
-    "Bee description...",
-    "Cockroach description...",
-    "Dung Beetle description..."
-  ],
+
   sounds: [
     "sounds/miniProject/Solar.m4a",
     "sounds/miniProject/Andromeda.m4a",
@@ -78,44 +44,54 @@ window.ARApp = {
     "sounds/miniProject/Urans.m4a",
     "sounds/miniProject/Saturn.m4a",
   ],
-  loadingStates: [],
+  pendingModels: [],
 };
 
 window.ARApp.init = function() {
-  
+
   this.initTouchZoom();
   this.initUI();
 };
 
 window.ARApp.zoomModel = function(zoomIn) {
   if (!this.currentlyShownModel) return;
-  
+
   const currentScale = this.currentlyShownModel.scale.x;
-  let newScale;
-  
-  if (zoomIn) {
-      newScale = Math.min(currentScale + this.scaleStep, this.maxScale);
-  } else {
-      newScale = Math.max(currentScale - this.scaleStep, this.minScale);
-  }
-  
+  const base = this.widths[this.currentlyShownModelIndex];
+  const newScale = Math.max(base / 8, Math.min(base * 8, currentScale * (zoomIn ? 1.2 : 1 / 1.2)));
+
   this.currentlyShownModel.scale.set(newScale, newScale, newScale);
 };
 
-window.ARApp.loadModel = function(ModelIndex) {
-  return new Promise((resolve, reject) => {
-    this.loadingStates[ModelIndex] = true;
-    this.gltfLoader.load(this.glbFilePaths[ModelIndex], (gltf) => {
-      let glbModel = gltf.scene;
-      glbModel.scale.set(this.glbModelsScales[ModelIndex], this.glbModelsScales[ModelIndex], this.glbModelsScales[ModelIndex]);
-      glbModel.animations = gltf.animations;
-      this.models[ModelIndex] = glbModel;
-      this.mixers[ModelIndex] = new THREE.AnimationMixer(glbModel);
-      this.loadingStates[ModelIndex] = false;
-      updateCarouselButtonState(ModelIndex, false);
-      resolve();
-    }, undefined, reject);
-  });
+window.ARApp.modelFrame = function(index, object) {
+  object.updateMatrixWorld(true);
+  // Frame Saturn's rings and Jupiter's body rather than their distant moons.
+  const target = index === 13 ? object.getObjectByName('Saturn_Rings_Material_#63_0') : object;
+  const bounds = new THREE.Box3().setFromObject(target || object);
+  const center = bounds.getCenter(new THREE.Vector3());
+  const size = bounds.getSize(new THREE.Vector3());
+  if (index === 8) center.z = 342;
+  return { center, width: Math.max(size.x, size.y, size.z) || 1 };
+};
+
+window.ARApp.loadModel = function(index) {
+  if (!this.pendingModels[index]) {
+    this.pendingModels[index] = new Promise((resolve, reject) => {
+      this.gltfLoader.load(this.glbFilePaths[index], resolve, undefined, reject);
+    }).then(({scene, animations}) => {
+      const {center, width} = this.modelFrame(index, scene);
+      const model = new THREE.Group();
+      const factor = (index === 8 ? 3.2 : 1) / width;
+      scene.position.sub(center).multiplyScalar(factor);
+      scene.scale.multiplyScalar(factor);
+      model.add(scene);
+      model.scale.setScalar(this.widths[index]);
+      model.animations = animations;
+      this.models[index] = model;
+      this.mixers[index] = new THREE.AnimationMixer(scene);
+    }).finally(() => { this.pendingModels[index] = null; });
+  }
+  return this.pendingModels[index];
 };
 
 window.ARApp.showModelFromMemory = function(index, position, scene) {
@@ -131,48 +107,36 @@ window.ARApp.showModelFromMemory = function(index, position, scene) {
   this.currentlyShownModelIndex = i;
   this.currentlyShownModelMixer = this.mixers[i];
   const clip = this.currentlyShownModel.animations[0];
-  const action = this.currentlyShownModelMixer.clipAction(clip);
-  action.setDuration(clip.duration);
-  action.play();
+  if (clip) this.currentlyShownModelMixer.clipAction(clip).reset().play();
   scene.add(this.currentlyShownModel);
 };
 window.ARApp.playSoundForCurrentModel = function() {
-  const soundSrc = this.sounds[this.currentlyShownModelIndex];
-  const soundButtonImg = document.getElementById("soundIcon");
-  this.toggleAudio(false);
-  this.currentlyPlayingAudio = new Audio(soundSrc);
-  this.currentlyPlayingAudio.playbackRate = 1;
-  this.currentlyPlayingAudio.play();
-  soundButtonImg.src = "icons/pause.svg";
-  this.currentlyPlayingAudio.onended = () => {
-    soundButtonImg.src = "icons/play.svg";
-  };
+  this.currentlyPlayingAudio?.pause();
+  this.currentlyPlayingAudio = new Audio(this.sounds[this.currentlyShownModelIndex]);
+  this.toggleAudio(true);
 };
 
-window.ARApp.toggleAudio = function (shouldPlay) {
-  const soundSrc = this.sounds[this.currentlyShownModelIndex];
-  const soundButtonImg = document.getElementById("soundIcon");
-
-  if(this.currentlyPlayingAudio!= null && !this.currentlyPlayingAudio.paused && !shouldPlay){
-    this.currentlyPlayingAudio.pause();
-    soundButtonImg.src = "icons/play.svg";
-  }else if(this.currentlyPlayingAudio!= null && this.currentlyPlayingAudio.paused && shouldPlay){
-    this.currentlyPlayingAudio = new Audio(soundSrc);
-    this.currentlyPlayingAudio.playbackRate = 1;
-    this.currentlyPlayingAudio.play();
-    soundButtonImg.src = "icons/pause.svg";
-    this.currentlyPlayingAudio.onended = () => {
-      soundButtonImg.src = "icons/play.svg";
-    }
-  }
-}
+window.ARApp.toggleAudio = function(shouldPlay) {
+  const audio = this.currentlyPlayingAudio;
+  if (!audio) return;
+  const icon = document.getElementById('soundIcon');
+  audio.onpause = audio.onended = () => {
+    if (audio === this.currentlyPlayingAudio) icon.src = 'icons/play.svg';
+  };
+  if (!shouldPlay) return audio.pause();
+  audio.play().then(() => {
+    if (audio === this.currentlyPlayingAudio) icon.src = 'icons/pause.svg';
+  }).catch(() => {
+    if (audio === this.currentlyPlayingAudio) icon.src = 'icons/play.svg';
+  });
+};
 
 window.ARApp.initTouchZoom = function() {
   let initialDistance = 0;
   let currentScale = 1;
-  
+
   document.addEventListener('touchstart', (e) => {
-      if (e.touches.length === 2) {
+      if (this.currentlyShownModel && document.body.classList.contains("ar") && e.touches.length === 2) {
           initialDistance = Math.hypot(
               e.touches[0].pageX - e.touches[1].pageX,
               e.touches[0].pageY - e.touches[1].pageY
@@ -180,17 +144,18 @@ window.ARApp.initTouchZoom = function() {
           currentScale = this.currentlyShownModel.scale.x;
       }
   });
-  
+
   document.addEventListener('touchmove', (e) => {
-      if (e.touches.length === 2) {
+      if (this.currentlyShownModel && document.body.classList.contains("ar") && e.touches.length === 2) {
           const distance = Math.hypot(
               e.touches[0].pageX - e.touches[1].pageX,
               e.touches[0].pageY - e.touches[1].pageY
           );
-          
+
           const scale = (distance / initialDistance) * currentScale;
-          const clampedScale = Math.min(Math.max(scale, this.minScale), this.maxScale);
-          
+          const base = this.widths[this.currentlyShownModelIndex];
+          const clampedScale = Math.min(Math.max(scale, base / 8), base * 8);
+
           if (this.currentlyShownModel) {
               this.currentlyShownModel.scale.set(clampedScale, clampedScale, clampedScale);
           }
@@ -203,52 +168,45 @@ window.ARApp.initUI = function() {
 
   const zoomInBtn = document.getElementById('zoomIn');
   const zoomOutBtn = document.getElementById('zoomOut');
-  
+
   zoomInBtn.onclick = () => this.zoomModel(true);
   zoomOutBtn.onclick = () => this.zoomModel(false);
 
   const carousel = document.getElementById('modelCarousel');
   this.glbFilePaths.forEach((path, index) => {
-    const buttonImageName = new String(path).replace("/assets/miniProject/","").replace(".glb","");
+    const buttonImageName = path.replace(".glb", "");
     const button = document.createElement('button');
-    button.style.background = "transparent";
-    button.style.margin = "5px";
-    button.classList.add('round-button');
-    button.innerHTML = `<img src="../thumbnails/${buttonImageName}.png" alt="Model ${index+1}"">`;
+    const label = this.labels?.[index] || 'Model ' + (index + 1);
+    button.innerHTML = '<img src="thumbnails/' + buttonImageName + '.png" alt="' + label + '">';
     button.onclick = async () => {
       // A cached selection also supersedes any models still loading.
       const selection = Symbol();
       this.latestSelection = selection;
+      this.currentlyPlayingAudio?.pause();
       if (!this.models[index]) {
-        await this.loadModel(index);
+        document.getElementById('arStatus').textContent = 'Loading ' + label + '…';
+        try { await this.loadModel(index); }
+        catch {
+          if (this.latestSelection === selection) document.getElementById('arStatus').textContent = 'Could not load this lesson. Tap to retry.';
+          return;
+        }
         if (selection !== this.latestSelection) return;
       }
+      document.getElementById('arStatus').textContent = label;
+      for (const item of carousel.children || []) item.setAttribute('aria-pressed', String(item === button));
       this.showModelFromMemory(index, this.reticle.position, this.rootScene);
       this.playSoundForCurrentModel();
     };
     carousel.appendChild(button);
   });
-  
+
   const soundButton = document.getElementById('playSound');
   soundButton.className = 'round-button'
   soundButton.onclick = () => {
-    this.toggleAudio(this.currentlyPlayingAudio.paused);
+    this.toggleAudio(this.currentlyPlayingAudio?.paused);
   };
 
-  // Fill model descriptions dropdown
-  const descriptionsDropdown = document.getElementById('modelDescriptions');
-  this.descriptions.forEach((desc, index) => {
-    let option = document.createElement('option');
-    option.innerText = desc;
-    descriptionsDropdown.appendChild(option);
-  });
 };
-
-// Make this public to update button state when model loads
-function updateCarouselButtonState(index, disabled) {
-  const carousel = document.getElementById('modelCarousel');
-  carousel.children[index].disabled = disabled;
-}
 
 class Reticle extends THREE.Object3D {
   constructor() {
@@ -301,5 +259,6 @@ window.DemoUtils = {
 };
 
 function onNoXRDevice() {
-  document.body.classList.add("unsupported");
+  document.getElementById('reason').textContent = 'An AR session could not start here. You can still rotate the model and play the lesson in this browser.';
+  document.getElementById('guide').showModal();
 }
